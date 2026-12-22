@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Money Insights | LedgerLite</title><meta name="description" content="Free AI expense insights, auto-categorise and bill scan help. Privacy-safe: totals only."><style>body{font-family:system-ui;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.6}textarea,input{width:100%;padding:10px;margin:6px 0}button{background:#4f46e5;color:#fff;border:0;padding:12px 20px;border-radius:8px;cursor:pointer}pre{white-space:pre-wrap;background:#f6f6f8;padding:16px;border-radius:8px}</style></head><body>
+<p><a href="/">← LedgerLite</a></p><h1>AI Money Insights 🤖</h1>
+<p>Free AI help. Privacy-safe: only category totals you type here are sent, never your raw notes or bank data.</p>
+<h2>Expense insights</h2><textarea id="totals" rows="4" placeholder="e.g. Food 8000, Rent 25000, Travel 3000, Shopping 5000, Income 100000"></textarea>
+<button onclick="run('insights')">Get insights</button>
+<h2>Auto-categorise</h2><input id="merchant" placeholder="Merchant e.g. Swiggy, HP Petrol, Netflix"><button onclick="run('cat')">Categorise</button>
+<h2>Bill scan help</h2><textarea id="bill" rows="3" placeholder="Paste bill text (no card numbers)"></textarea><button onclick="run('bill')">Extract total</button>
+<pre id="out"></pre>
+<script>
+async function run(t){const out=document.getElementById('out');out.textContent='Thinking…';
+let p=t=='insights'?`Give 5 short money-saving insights in simple English/Hinglish for monthly totals: ${totals.value}`:t=='cat'?`Categorise merchant "${merchant.value}" into one of Food,Travel,Shopping,Bills,Health,Entertainment,Other. Reply category + one line reason.`:`Extract merchant, date, total amount from bill text, reply JSON only: ${bill.value}`;
+try{const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p})});const d=await r.json();out.textContent=d.text||d.error||'AI unavailable, try later.'}
+catch(e){out.textContent='AI unavailable offline. Tip: track weekly, cap food delivery, automate savings on salary day.'}}
+</script></body></html>
