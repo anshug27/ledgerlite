@@ -36,11 +36,12 @@ export async function onRequestPost({request,env}:any){
    try{
     let u=await findUser(db,email);
     if(u){
+     if(b.action==='signup'&&email!==NEW_EMAIL)return Response.json({error:'Account already exists. Login instead, or use Forgot password.'});
      if(b.action==='login'||email===NEW_EMAIL){
       const hp=await hashPw(password);const stored=u.password_hash||u.password||'';
       if(stored&&stored.startsWith('sha256$')&&stored!==hp)return Response.json({error:'Invalid password. Use the password you set for anshug27@gmail.com, or Forgot password.'});
-      // legacy hash format: accept and upgrade
-      if(stored&&!stored.startsWith('sha256$')){const cs=await cols(db,'users');if(cs.includes('password_hash'))await db.prepare(`UPDATE users SET password_hash=? WHERE id=?`).bind(hp,u.id).run()}
+      // legacy hash cannot be verified here: require a password reset instead of accepting any password
+      if(stored&&!stored.startsWith('sha256$'))return Response.json({error:'Please use Forgot password to set a new password for this account.'});
      }
      name=u.name||name;
      const data=email===NEW_EMAIL?await r2Data(env):await userData(db,u.id);
