@@ -100,5 +100,38 @@ export async function onRequestPost({request,env}:any){
   }
   return Response.json({ok:true,user:{name:p.name,email:p.email},accounts:[],transactions:[]});
  }
+
+ if(b.action==='forgot'){
+  const email=String(b.email||'').trim().toLowerCase();
+  if(!db)return Response.json({error:'Database not available.'});
+  try{
+   const u=await findUser(db,email);
+   if(u){
+    await db.prepare(`CREATE TABLE IF NOT EXISTS reset_tokens (token_hash TEXT PRIMARY KEY, user_id TEXT, email TEXT, expires_at INTEGER, used INTEGER DEFAULT 0)`).run();
+    const token=crypto.randomUUID()+crypto.randomUUID();
+    const th=await hashPw(token);
+    await db.prepare(`INSERT INTO reset_tokens (token_hash,user_id,email,expires_at) VALUES (?,?,?,?)`).bind(th,u.id,u.email,Date.now()+3600e3).run();
+    const link=`https://ledger.comparekaro.download/reset/?token=${token}&email=${encodeURIComponent(u.email)}`;
+    if(env.RESEND_API_KEY){
+     await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:env.MAIL_FROM||'LedgerLite <onboarding@resend.dev>',to:[u.email],subject:'Reset your LedgerLite password',html:`<p>Reset link (1 hour): <a href="${link}">${link}</a></p>`})});
+    }
+   }
+   return Response.json({ok:true,message:'If account exists, reset link sent (email sender must be configured).'});
+  }catch(e:any){return Response.json({error:'Database error: '+(e.message||e)})}
+ }
+ if(b.action==='reset'){
+  const email=String(b.email||'').trim().toLowerCase(),token=String(b.token||''),password=String(b.password||'');
+  if(!db||password.length<4)return Response.json({error:'Enter new password (min 4 characters).'});
+  try{
+   const th=await hashPw(token);
+   const r=await db.prepare(`SELECT * FROM reset_tokens WHERE token_hash=? AND used=0 AND expires_at>?`).bind(th,Date.now()).first();
+   if(!r||String(r.email).toLowerCase()!==email)return Response.json({error:'Reset link expired or invalid.'});
+   const cs=await cols(db,'users');const hp=await hashPw(password);
+   if(cs.includes('password_hash'))await db.prepare(`UPDATE users SET password_hash=? WHERE id=?`).bind(hp,r.user_id).run();
+   if(cs.includes('password'))await db.prepare(`UPDATE users SET password=? WHERE id=?`).bind(hp,r.user_id).run();
+   await db.prepare(`UPDATE reset_tokens SET used=1 WHERE token_hash=?`).bind(th).run();
+   return Response.json({ok:true,message:'Password reset. Login now.'});
+  }catch(e:any){return Response.json({error:'Database error: '+(e.message||e)})}
+ }
  return Response.json({error:'Unknown action'});
 }
