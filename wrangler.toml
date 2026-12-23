@@ -6,3 +6,7 @@ pages_build_output_dir = "."
 binding = "DB"
 database_name = "ledgerlite-db"
 database_id = "7afdfadc-c0ca-4612-b9bf-a432dc10d8f0"
+
+[[r2_buckets]]
+binding = "DATA"
+bucket_name = "ledgerlite-data"

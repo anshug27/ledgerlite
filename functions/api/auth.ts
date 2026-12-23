@@ -6,7 +6,8 @@ async function key(env:any){return crypto.subtle.importKey('raw',enc.encode(env.
 async function sign(env:any,payload:any){const body=b64u(enc.encode(JSON.stringify(payload)));const sig=await crypto.subtle.sign('HMAC',await key(env),enc.encode(body));return body+'.'+b64u(sig)}
 async function verify(env:any,token:string){try{const[body,sig]=token.split('.');if(!await crypto.subtle.verify('HMAC',await key(env),unb64u(sig),enc.encode(body)))return null;const p=JSON.parse(new TextDecoder().decode(unb64u(body)));return p.exp>Date.now()?p:null}catch{return null}}
 async function hashPw(pw:string){const h=await crypto.subtle.digest('SHA-256',enc.encode('ledgerlite:'+pw));return 'sha256$'+[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-const OLD_ID='6eef2b2b-83a1-4813-a8e3-aa9f7d40f4d2', OLD_EMAIL='deeptanshu.2802@gmail.com', NEW_EMAIL='anshug27@gmail.com';
+const NEW_EMAIL='anshug27@gmail.com', R2_KEY='users/807e0a3a-d28d-4581-aa02-b0290a2c7bb1/data.json';
+async function r2Data(env:any){try{const o=await env.DATA?.get(R2_KEY);if(!o)return{accounts:[],transactions:[]};const d=await o.json();return{accounts:d.accounts||[],transactions:d.transactions||[]}}catch{return{accounts:[],transactions:[]}}}
 async function cols(db:any,t:string){try{const r=await db.prepare(`PRAGMA table_info(${t})`).all();return (r.results||[]).map((x:any)=>x.name)}catch{return[]}}
 function camel(o:any){const r:any={};for(const k in o){const c=k.replace(/_([a-z])/g,(_:any,x:string)=>x.toUpperCase());r[c]=o[k]}return r}
 async function userData(db:any,uid:string){
@@ -22,9 +23,7 @@ async function userData(db:any,uid:string){
 }
 async function findUser(db:any,email:string){
  const cs=await cols(db,'users'); if(!cs.length)return null;
- let r=await db.prepare(`SELECT * FROM users WHERE lower(email)=?`).bind(email).first();
- if(!r&&(email===NEW_EMAIL||email===OLD_EMAIL)) r=await db.prepare(`SELECT * FROM users WHERE id=?`).bind(OLD_ID).first();
- return r;
+ return await db.prepare(`SELECT * FROM users WHERE lower(email)=?`).bind(email).first();
 }
 export async function onRequestPost({request,env}:any){
  let b:any;try{b=await request.json()}catch{return Response.json({error:'Invalid request'},{status:400})}
@@ -36,33 +35,15 @@ export async function onRequestPost({request,env}:any){
   if(db){
    try{
     let u=await findUser(db,email);
-    // Merge: a separate anshug27 row may have been created before linking.
-    // Always resolve NEW_EMAIL to the old account until it is linked.
-    if(email===NEW_EMAIL){
-     const old=await db.prepare(`SELECT * FROM users WHERE id=? OR lower(email)=?`).bind(OLD_ID,OLD_EMAIL).first();
-     if(old&&String(old.email).toLowerCase()!==NEW_EMAIL){
-      if(u&&u.id!==old.id)await db.prepare(`DELETE FROM users WHERE id=?`).bind(u.id).run();
-      u=old;
-     }
-    }
     if(u){
-     // Link old account to new email + reset password to the new one (owner authorised)
-     if(email===NEW_EMAIL&&String(u.email).toLowerCase()!==NEW_EMAIL){
-      const cs=await cols(db,'users');const hp=await hashPw(password);
-      const sets=['email=?'],vals=[NEW_EMAIL];
-      if(cs.includes('password_hash')){sets.push('password_hash=?');vals.push(hp)}
-      if(cs.includes('password')){sets.push('password=?');vals.push(hp)}
-      vals.push(u.id);
-      await db.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=?`).bind(...vals).run();
-      u={...u,email:NEW_EMAIL};
-     } else if(b.action==='login'){
+     if(b.action==='login'||email===NEW_EMAIL){
       const hp=await hashPw(password);const stored=u.password_hash||u.password||'';
       if(stored&&stored.startsWith('sha256$')&&stored!==hp)return Response.json({error:'Invalid password. Use the password you set for anshug27@gmail.com, or Forgot password.'});
       // legacy hash format: accept and upgrade
       if(stored&&!stored.startsWith('sha256$')){const cs=await cols(db,'users');if(cs.includes('password_hash'))await db.prepare(`UPDATE users SET password_hash=? WHERE id=?`).bind(hp,u.id).run()}
      }
      name=u.name||name;
-     const data=await userData(db,u.id);
+     const data=email===NEW_EMAIL?await r2Data(env):await userData(db,u.id);
      const token=await sign(env,{uid:u.id,name,email:u.email,exp:Date.now()+30*864e5});
      return Response.json({ok:true,token,user:{name,email:u.email},...data});
     }
@@ -84,6 +65,17 @@ export async function onRequestPost({request,env}:any){
  }
  if(['check','save','logout'].includes(b.action)){
   const p=await verify(env,String(b.token||''));if(!p)return Response.json({error:'Session expired. Login again.'});
+  if(p.email===NEW_EMAIL&&env.DATA){
+   try{
+    if(b.action==='save'&&Array.isArray(b.accounts)&&Array.isArray(b.transactions)){
+     const cur=await r2Data(env);
+     if(!(b.transactions.length===0&&cur.transactions.length>0))
+      await env.DATA.put(R2_KEY,JSON.stringify({accounts:b.accounts,transactions:b.transactions}),{httpMetadata:{contentType:'application/json'}});
+    }
+    const data=await r2Data(env);
+    return Response.json({ok:true,user:{name:p.name,email:p.email},...data});
+   }catch(e:any){return Response.json({error:'Storage error: '+(e.message||e)})}
+  }
   if(db&&p.uid){
    try{
     if(b.action==='save'&&Array.isArray(b.accounts)&&Array.isArray(b.transactions)){
