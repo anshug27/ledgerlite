@@ -36,9 +36,18 @@ export async function onRequestPost({request,env}:any){
   if(db){
    try{
     let u=await findUser(db,email);
+    // Merge: a separate anshug27 row may have been created before linking.
+    // Always resolve NEW_EMAIL to the old account until it is linked.
+    if(email===NEW_EMAIL){
+     const old=await db.prepare(`SELECT * FROM users WHERE id=? OR lower(email)=?`).bind(OLD_ID,OLD_EMAIL).first();
+     if(old&&String(old.email).toLowerCase()!==NEW_EMAIL){
+      if(u&&u.id!==old.id)await db.prepare(`DELETE FROM users WHERE id=?`).bind(u.id).run();
+      u=old;
+     }
+    }
     if(u){
      // Link old account to new email + reset password to the new one (owner authorised)
-     if(email===NEW_EMAIL&&(u.id===OLD_ID||String(u.email).toLowerCase()===OLD_EMAIL)){
+     if(email===NEW_EMAIL&&String(u.email).toLowerCase()!==NEW_EMAIL){
       const cs=await cols(db,'users');const hp=await hashPw(password);
       const sets=['email=?'],vals=[NEW_EMAIL];
       if(cs.includes('password_hash')){sets.push('password_hash=?');vals.push(hp)}
@@ -48,7 +57,7 @@ export async function onRequestPost({request,env}:any){
       u={...u,email:NEW_EMAIL};
      } else if(b.action==='login'){
       const hp=await hashPw(password);const stored=u.password_hash||u.password||'';
-      if(stored&&stored.startsWith('sha256$')&&stored!==hp)return Response.json({error:'Invalid email or password.'});
+      if(stored&&stored.startsWith('sha256$')&&stored!==hp)return Response.json({error:'Invalid password. Use the password you set for anshug27@gmail.com, or Forgot password.'});
       // legacy hash format: accept and upgrade
       if(stored&&!stored.startsWith('sha256$')){const cs=await cols(db,'users');if(cs.includes('password_hash'))await db.prepare(`UPDATE users SET password_hash=? WHERE id=?`).bind(hp,u.id).run()}
      }
