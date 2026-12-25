@@ -43,18 +43,27 @@ function init(){
  setInterval(()=>{if(!pane.classList.contains('hidden'))render()},5000);render();
 }
 
-// Salary cycle filter for Transactions + Dashboard
+// Salary cycle filter — global, replaces month selection for all tabs
 function initCycleFilter(){
- if($('#txnCycleFilter'))return true;
- const search=$('#txnSearch'); if(!search)return false;
+ if($('#globalCycleFilter'))return true;
+ const fm=$('#filterMonth'),tabs=$('#mainTabs'); if(!fm||!tabs)return false;
  const d=data(),cs=cycles(d.transactions); if(!cs.length)return false;
- const mk=id=>{const s=document.createElement('select');s.id=id;s.className='px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs text-gray-300 dark-input focus:outline-none focus:border-indigo-500 cursor-pointer';s.title='Salary cycle';s.innerHTML='<option value="all">All cycles</option>'+cs.map(c=>`<option value="${c.start}">Salary cycle ${c.label}</option>`).join('');return s};
- const sel=mk('txnCycleFilter'); search.parentNode.insertBefore(sel,search);
- const fm=$('#filterMonth'); let dashSel=null;
- if(fm){dashSel=mk('dashCycleFilter');const wrap=document.createElement('div');wrap.innerHTML='<label class="block text-xs text-gray-500 mb-1">Salary cycle</label>';wrap.appendChild(dashSel);fm.closest('div').parentNode.insertBefore(wrap,fm.closest('div').nextSibling)}
- const apply=v=>{const c=cs.find(x=>x.start===v);window.LLCycle=c||null;sel.value=v;if(dashSel)dashSel.value=v;if(c&&fm)fm.value='';if(fm)fm.dispatchEvent(new Event('change'))};
- sel.onchange=()=>apply(sel.value); if(dashSel)dashSel.onchange=()=>apply(dashSel.value);
- if(fm)fm.addEventListener('change',()=>{if(fm.value&&window.LLCycle){window.LLCycle=null;sel.value='all';if(dashSel)dashSel.value='all'}});
+ // Hide month selector entirely
+ const monthWrap=fm.closest('div'); if(monthWrap)monthWrap.style.display='none'; fm.value='';
+ const bar=document.createElement('div');bar.className='flex flex-wrap items-center gap-2 mb-4';
+ bar.innerHTML='<label class="text-xs text-gray-500">Salary cycle</label>';
+ const sel=document.createElement('select');sel.id='globalCycleFilter';
+ sel.className='px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm text-gray-200 dark-input focus:outline-none focus:border-indigo-500 cursor-pointer';
+ sel.innerHTML='<option value="all">All cycles</option>'+cs.map(c=>`<option value="${c.start}">Salary cycle ${c.label}</option>`).join('');
+ bar.appendChild(sel); tabs.parentNode.insertBefore(bar,tabs);
+ const apply=v=>{
+   const c=cs.find(x=>x.start===v); window.LLCycle=c||null; sel.value=v;
+   const pc=$('#planCycle'); if(pc){pc.value=c?c.start:cs[cs.length-1].start; pc.dispatchEvent(new Event('change'))}
+   fm.value=''; fm.dispatchEvent(new Event('change')); // refresh dashboard + transactions
+   const ms=$('#merchantSearch'); if(ms)ms.dispatchEvent(new Event('input')); // refresh merchants
+ };
+ sel.onchange=()=>apply(sel.value);
+ const pc=$('#planCycle'); if(pc)pc.addEventListener('change',()=>{if(pc.value&&pc.value!==sel.value)apply(pc.value)});
  apply(cs[cs.length-1].start); // default current salary cycle
  return true;
 }
