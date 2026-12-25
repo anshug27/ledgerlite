@@ -42,5 +42,23 @@ function init(){
  const t=localStorage.getItem('ll-token');if(t)fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',token:t})}).then(r=>r.json()).then(r=>{if(Array.isArray(r.plannedExpenses)&&r.plannedExpenses.length)localStorage.setItem('ll-planned',JSON.stringify(r.plannedExpenses));render()}).catch(()=>{});
  setInterval(()=>{if(!pane.classList.contains('hidden'))render()},5000);render();
 }
+
+// Salary cycle filter for Transactions + Dashboard
+function initCycleFilter(){
+ if($('#txnCycleFilter'))return true;
+ const search=$('#txnSearch'); if(!search)return false;
+ const d=data(),cs=cycles(d.transactions); if(!cs.length)return false;
+ const mk=id=>{const s=document.createElement('select');s.id=id;s.className='px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-xs text-gray-300 dark-input focus:outline-none focus:border-indigo-500 cursor-pointer';s.title='Salary cycle';s.innerHTML='<option value="all">All cycles</option>'+cs.map(c=>`<option value="${c.start}">Salary cycle ${c.label}</option>`).join('');return s};
+ const sel=mk('txnCycleFilter'); search.parentNode.insertBefore(sel,search);
+ const fm=$('#filterMonth'); let dashSel=null;
+ if(fm){dashSel=mk('dashCycleFilter');const wrap=document.createElement('div');wrap.innerHTML='<label class="block text-xs text-gray-500 mb-1">Salary cycle</label>';wrap.appendChild(dashSel);fm.closest('div').parentNode.insertBefore(wrap,fm.closest('div').nextSibling)}
+ const apply=v=>{const c=cs.find(x=>x.start===v);window.LLCycle=c||null;sel.value=v;if(dashSel)dashSel.value=v;if(c&&fm)fm.value='';if(fm)fm.dispatchEvent(new Event('change'))};
+ sel.onchange=()=>apply(sel.value); if(dashSel)dashSel.onchange=()=>apply(dashSel.value);
+ if(fm)fm.addEventListener('change',()=>{if(fm.value&&window.LLCycle){window.LLCycle=null;sel.value='all';if(dashSel)dashSel.value='all'}});
+ apply(cs[cs.length-1].start); // default current salary cycle
+ return true;
+}
+let cycleTries=0;const cycleTimer=setInterval(()=>{if(initCycleFilter()||++cycleTries>40)clearInterval(cycleTimer)},500);
+
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
 })();
