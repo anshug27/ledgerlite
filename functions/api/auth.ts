@@ -7,7 +7,7 @@ async function sign(env:any,payload:any){const body=b64u(enc.encode(JSON.stringi
 async function verify(env:any,token:string){try{const[body,sig]=token.split('.');if(!await crypto.subtle.verify('HMAC',await key(env),unb64u(sig),enc.encode(body)))return null;const p=JSON.parse(new TextDecoder().decode(unb64u(body)));return p.exp>Date.now()?p:null}catch{return null}}
 async function hashPw(pw:string){const h=await crypto.subtle.digest('SHA-256',enc.encode('ledgerlite:'+pw));return 'sha256$'+[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const NEW_EMAIL='anshug27@gmail.com', R2_KEY='users/807e0a3a-d28d-4581-aa02-b0290a2c7bb1/data.json';
-async function r2Data(env:any){try{const o=await env.DATA?.get(R2_KEY);if(!o)return{accounts:[],transactions:[]};const d=await o.json();return{accounts:d.accounts||[],transactions:d.transactions||[]}}catch{return{accounts:[],transactions:[]}}}
+async function r2Data(env:any){try{const o=await env.DATA?.get(R2_KEY);if(!o)return{accounts:[],transactions:[],plannedExpenses:[]};const d=await o.json();return{accounts:d.accounts||[],transactions:d.transactions||[],plannedExpenses:d.plannedExpenses||[]}}catch{return{accounts:[],transactions:[],plannedExpenses:[]}}}
 async function cols(db:any,t:string){try{const r=await db.prepare(`PRAGMA table_info(${t})`).all();return (r.results||[]).map((x:any)=>x.name)}catch{return[]}}
 function camel(o:any){const r:any={};for(const k in o){const c=k.replace(/_([a-z])/g,(_:any,x:string)=>x.toUpperCase());r[c]=o[k]}return r}
 async function userData(db:any,uid:string){
@@ -71,7 +71,7 @@ export async function onRequestPost({request,env}:any){
     if(b.action==='save'&&Array.isArray(b.accounts)&&Array.isArray(b.transactions)){
      const cur=await r2Data(env);
      if(!(b.transactions.length===0&&cur.transactions.length>0))
-      await env.DATA.put(R2_KEY,JSON.stringify({accounts:b.accounts,transactions:b.transactions}),{httpMetadata:{contentType:'application/json'}});
+      await env.DATA.put(R2_KEY,JSON.stringify({accounts:b.accounts,transactions:b.transactions,plannedExpenses:Array.isArray(b.plannedExpenses)?b.plannedExpenses:(cur.plannedExpenses||[])}),{httpMetadata:{contentType:'application/json'}});
     }
     const data=await r2Data(env);
     return Response.json({ok:true,user:{name:p.name,email:p.email},...data});
