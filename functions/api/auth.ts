@@ -7,7 +7,9 @@ async function sign(env:any,payload:any){const body=b64u(enc.encode(JSON.stringi
 async function verify(env:any,token:string){try{const[body,sig]=token.split('.');if(!await crypto.subtle.verify('HMAC',await key(env),unb64u(sig),enc.encode(body)))return null;const p=JSON.parse(new TextDecoder().decode(unb64u(body)));return p.exp>Date.now()?p:null}catch{return null}}
 async function hashPw(pw:string){const h=await crypto.subtle.digest('SHA-256',enc.encode('ledgerlite:'+pw));return 'sha256$'+[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const NEW_EMAIL='anshug27@gmail.com', R2_KEY='users/807e0a3a-d28d-4581-aa02-b0290a2c7bb1/data.json';
-async function r2Data(env:any){try{const o=await env.DATA?.get(R2_KEY);if(!o)return{accounts:[],transactions:[],plannedExpenses:[]};const d=await o.json();return{accounts:d.accounts||[],transactions:d.transactions||[],plannedExpenses:d.plannedExpenses||[]}}catch{return{accounts:[],transactions:[],plannedExpenses:[]}}}
+async function r2Data(env:any){try{const o=await env.DATA?.get(R2_KEY);if(!o)return{accounts:[],transactions:[],plannedExpenses:[],salaryCycles:[]};const d=await o.json();return{accounts:d.accounts||[],transactions:d.transactions||[],plannedExpenses:Array.isArray(d.plannedExpenses)?d.plannedExpenses:[],salaryCycles:Array.isArray(d.salaryCycles)?d.salaryCycles:[]}}catch{return{accounts:[],transactions:[],plannedExpenses:[],salaryCycles:[]}}}
+async function settings(db:any,uid:string){try{await db.prepare(`CREATE TABLE IF NOT EXISTS ll_settings (user_id TEXT PRIMARY KEY, planned TEXT, cycles TEXT)`).run();const r=await db.prepare(`SELECT planned,cycles FROM ll_settings WHERE user_id=?`).bind(uid).first();return{plannedExpenses:r?.planned?JSON.parse(r.planned):[],salaryCycles:r?.cycles?JSON.parse(r.cycles):[]}}catch{return{plannedExpenses:[],salaryCycles:[]}}}
+async function saveSettings(db:any,uid:string,b:any){try{const cur=await settings(db,uid);const planned=Array.isArray(b.plannedExpenses)?b.plannedExpenses:cur.plannedExpenses;const cycles=Array.isArray(b.salaryCycles)?b.salaryCycles:cur.salaryCycles;await db.prepare(`INSERT OR REPLACE INTO ll_settings (user_id,planned,cycles) VALUES (?,?,?)`).bind(uid,JSON.stringify(planned),JSON.stringify(cycles)).run()}catch{}}
 async function cols(db:any,t:string){try{const r=await db.prepare(`PRAGMA table_info(${t})`).all();return (r.results||[]).map((x:any)=>x.name)}catch{return[]}}
 function camel(o:any){const r:any={};for(const k in o){const c=k.replace(/_([a-z])/g,(_:any,x:string)=>x.toUpperCase());r[c]=o[k]}return r}
 async function userData(db:any,uid:string){
@@ -19,7 +21,7 @@ async function userData(db:any,uid:string){
   const rows=(r.results||[]).map((x:any)=>{const y=camel(x);delete y.userId;return y});
   if(out==='a')accounts=rows;else transactions=rows;
  }
- return {accounts,transactions};
+ const st=await settings(db,uid);return {accounts,transactions,...st};
 }
 async function findUser(db:any,email:string){
  const cs=await cols(db,'users'); if(!cs.length)return null;
@@ -71,7 +73,7 @@ export async function onRequestPost({request,env}:any){
     if(b.action==='save'&&Array.isArray(b.accounts)&&Array.isArray(b.transactions)){
      const cur=await r2Data(env);
      if(!(b.transactions.length===0&&cur.transactions.length>0))
-      await env.DATA.put(R2_KEY,JSON.stringify({accounts:b.accounts,transactions:b.transactions,plannedExpenses:Array.isArray(b.plannedExpenses)?b.plannedExpenses:(cur.plannedExpenses||[])}),{httpMetadata:{contentType:'application/json'}});
+      await env.DATA.put(R2_KEY,JSON.stringify({accounts:b.accounts,transactions:b.transactions,plannedExpenses:Array.isArray(b.plannedExpenses)?b.plannedExpenses:(cur.plannedExpenses||[]),salaryCycles:Array.isArray(b.salaryCycles)?b.salaryCycles:(cur.salaryCycles||[])}),{httpMetadata:{contentType:'application/json'}});
     }
     const data=await r2Data(env);
     return Response.json({ok:true,user:{name:p.name,email:p.email},...data});
@@ -94,6 +96,7 @@ export async function onRequestPost({request,env}:any){
        }
        await db.batch(stmts);
       }
+      await saveSettings(db,p.uid,b);
      }
     }
     const data=await userData(db,p.uid);

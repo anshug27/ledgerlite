@@ -1,4 +1,4 @@
-const CACHE = 'ledgerlite-v2-20261225c';
+const CACHE = 'ledgerlite-v2-20261225d';
 const ASSETS = ['/', '/favicon.svg', '/manifest.json'];
 
 self.addEventListener('install', e => {
