@@ -43,31 +43,37 @@ function init(){
  setInterval(()=>{if(!pane.classList.contains('hidden'))render()},5000);render();
 }
 
-// Salary cycle filter — global, replaces month selection for all tabs
+// Salary cycle filter — global, replaces month selection for all tabs (v20261225c)
 function initCycleFilter(){
- if($('#globalCycleFilter'))return true;
- const fm=$('#filterMonth'),tabs=$('#mainTabs'); if(!fm||!tabs)return false;
- const d=data(),cs=cycles(d.transactions); if(!cs.length)return false;
- // Hide month selector entirely
- const monthWrap=fm.closest('div'); if(monthWrap)monthWrap.style.display='none'; fm.value='';
- const bar=document.createElement('div');bar.className='flex flex-wrap items-center gap-2 mb-4';
- bar.innerHTML='<label class="text-xs text-gray-500">Salary cycle</label>';
- const sel=document.createElement('select');sel.id='globalCycleFilter';
- sel.className='px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm text-gray-200 dark-input focus:outline-none focus:border-indigo-500 cursor-pointer';
- sel.innerHTML='<option value="all">All cycles</option>'+cs.map(c=>`<option value="${c.start}">Salary cycle ${c.label}</option>`).join('');
- bar.appendChild(sel); tabs.parentNode.insertBefore(bar,tabs);
- const apply=v=>{
-   const c=cs.find(x=>x.start===v); window.LLCycle=c||null; sel.value=v;
-   const pc=$('#planCycle'); if(pc){pc.value=c?c.start:cs[cs.length-1].start; pc.dispatchEvent(new Event('change'))}
-   fm.value=''; fm.dispatchEvent(new Event('change')); // refresh dashboard + transactions
-   const ms=$('#merchantSearch'); if(ms)ms.dispatchEvent(new Event('input')); // refresh merchants
- };
- sel.onchange=()=>apply(sel.value);
- const pc=$('#planCycle'); if(pc)pc.addEventListener('change',()=>{if(pc.value&&pc.value!==sel.value)apply(pc.value)});
- apply(cs[cs.length-1].start); // default current salary cycle
- return true;
+ const fm=$('#filterMonth'),tabs=$('#mainTabs'); if(!tabs)return false;
+ if(fm){const w=fm.closest('div'); if(w&&fm.type!=='hidden')w.style.display='none';}
+ let sel=$('#globalCycleFilter');
+ if(!sel){
+  const bar=document.createElement('div');bar.className='flex flex-wrap items-center gap-2 mb-4';
+  bar.innerHTML='<label class="text-xs text-gray-500">Salary cycle</label>';
+  sel=document.createElement('select');sel.id='globalCycleFilter';
+  sel.className='px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-sm text-gray-200 dark-input focus:outline-none focus:border-indigo-500 cursor-pointer';
+  bar.appendChild(sel); tabs.parentNode.insertBefore(bar,tabs);
+  sel.onchange=()=>applyCycle(sel.value);
+ }
+ const cs=cycles(data().transactions);
+ const sig=cs.map(c=>c.start).join(',');
+ if(sel.dataset.sig!==sig){
+  const prev=sel.value;
+  sel.innerHTML='<option value="all">All cycles</option>'+cs.map(c=>`<option value="${c.start}">Salary cycle ${c.label}</option>`).join('');
+  sel.dataset.sig=sig;
+  applyCycle(cs.some(c=>c.start===prev)?prev:(cs.length?cs[cs.length-1].start:'all'));
+ }
+ return cs.length>0;
+ function applyCycle(v){
+  const cs2=cycles(data().transactions),c=cs2.find(x=>x.start===v);
+  window.LLCycle=c||null; if(sel.value!==v)sel.value=v;
+  const pc=$('#planCycle'); if(pc&&c&&pc.value!==c.start){pc.value=c.start; pc.dispatchEvent(new Event('change'))}
+  if(fm){fm.value=''; fm.dispatchEvent(new Event('change'))}
+  const ms=$('#merchantSearch'); if(ms)ms.dispatchEvent(new Event('input'));
+ }
 }
-let cycleTries=0;const cycleTimer=setInterval(()=>{if(initCycleFilter()||++cycleTries>40)clearInterval(cycleTimer)},500);
+let cycleTries=0;const cycleTimer=setInterval(()=>{initCycleFilter();if(++cycleTries>120)clearInterval(cycleTimer)},500);
 
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
 })();
