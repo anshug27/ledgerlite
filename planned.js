@@ -1,6 +1,6 @@
 // LedgerLite Planned Expenses + Salary Cycle (editable cycles, v20261225d)
 (function(){
-const CATS=['Food & Dining','Groceries','Shopping','Ecommerce','Transport','Utilities','Rent','EMI','Entertainment','Healthcare','Medical','Education','Fuel','Insurance','Investment','Subscriptions','Other'];
+const CATS=['Food & Dining','Groceries','Shopping','Ecommerce','Transport','Utilities','Rent','EMI','Entertainment','Healthcare','Medical','Education','Fuel','Insurance','Investment','Subscriptions','Gifts','Other'];
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>'₹'+Math.round(Math.abs(n)).toLocaleString('en-IN');
 function data(){try{return JSON.parse(localStorage.getItem('ll-data')||'{}')}catch{return{}}}
